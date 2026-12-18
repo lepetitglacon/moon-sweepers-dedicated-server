@@ -44,8 +44,8 @@ namespace MoonDedicated
         public static string RuntimeDir;
         public static string ModDir; // BepInEx/moon-ds (client side files)
         public static string InstanceId = "";
-        public const string GameVersion = "1.1.0";
-        /// 1.1.0 names world folders per play mode (MoonSlotFamilies.Slot): the server plays Normal worlds.
+        public const string GameVersion = "1.1.1";
+        /// Since 1.1.0 the game names world folders per play mode (MoonSlotFamilies.Slot): the server plays Normal worlds.
         public static string SlotFolder => "slot-normal-" + Slot;
         public const int Protocol = 3;
         public const int SessionTimeoutSeconds = 45; // a peer silent this long is dropped

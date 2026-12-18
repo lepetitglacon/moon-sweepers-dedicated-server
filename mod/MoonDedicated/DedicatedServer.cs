@@ -77,7 +77,9 @@ namespace MoonDedicated
             Hooks.Method(L, "InSteamLobby", 1, (D_BoolU64)IsMember);
             Hooks.Method(L, "CanExchangeWith", 1, (D_BoolU64)IsMember);
             foreach (var n in new[] { "RefreshMembers", "RefreshMembersNow", "RefreshLobby" }) Hooks.Method(L, n, 0, (D_Static0)RefreshMembers);
-            foreach (var n in new[] { "UpdatePresence", "ShareLook", "InviteFriends", "PublishRemovals" }) Hooks.Method(L, n, 0, (D_Static0)Noop);
+            foreach (var n in new[] { "UpdatePresence", "ShareLook", "PublishRemovals" }) Hooks.Method(L, n, 0, (D_Static0)Noop);
+            // 1.1.1: InviteFriends(Privacy initialPrivacy = 0)
+            Hooks.Method(L, "InviteFriends", 1, (D_Static1Int)NoopInt);
             // 1.1.0: Create(Privacy privacy, int capacity, string password = null)
             Hooks.Method(L, "Create", 3, (D_Static2IntObj)NoopCreate);
             Hooks.Method(L, "SetPrivacy", 1, (D_Static1Int)NoopInt);
