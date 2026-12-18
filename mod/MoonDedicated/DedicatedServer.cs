@@ -78,7 +78,8 @@ namespace MoonDedicated
             Hooks.Method(L, "CanExchangeWith", 1, (D_BoolU64)IsMember);
             foreach (var n in new[] { "RefreshMembers", "RefreshMembersNow", "RefreshLobby" }) Hooks.Method(L, n, 0, (D_Static0)RefreshMembers);
             foreach (var n in new[] { "UpdatePresence", "ShareLook", "InviteFriends", "PublishRemovals" }) Hooks.Method(L, n, 0, (D_Static0)Noop);
-            Hooks.Method(L, "Create", 2, (D_Static2Int)NoopCreate);
+            // 1.1.0: Create(Privacy privacy, int capacity, string password = null)
+            Hooks.Method(L, "Create", 3, (D_Static2IntObj)NoopCreate);
             Hooks.Method(L, "SetPrivacy", 1, (D_Static1Int)NoopInt);
             Hooks.Method(L, "SetReady", 1, (D_Static1Bool)NoopBool);
             Hooks.Method(L, "StartShift", 0, (D_Static0)StartShiftHook);
@@ -169,7 +170,7 @@ namespace MoonDedicated
         static byte IsMember(ulong id, IntPtr mi) => (byte)(Member(id) ? 1 : 0);
         static void RefreshMembers(IntPtr mi) { if (backendReady) PublishMembers(false); }
         static void Noop(IntPtr mi) { }
-        static void NoopCreate(int a, int b, IntPtr mi) { }
+        static void NoopCreate(int privacy, int capacity, IntPtr password, IntPtr mi) { }
         static void NoopInt(int a, IntPtr mi) { }
         static void NoopBool(byte a, IntPtr mi) { }
         static IntPtr NoAvatar(ulong id, IntPtr mi) => IntPtr.Zero;
@@ -630,7 +631,7 @@ namespace MoonDedicated
             {
                 var app = Il2.Class(Game.CoreImage, "UnityEngine", "Application");
                 var s = Il2.ReadString(Il2.Invoke(Il2.Method(app, "get_persistentDataPath", 0), IntPtr.Zero));
-                if (s.Length > 0) saveDir = Path.Combine(s, "MoonSessions", "slot-" + Cfg.Slot);
+                if (s.Length > 0) saveDir = Path.Combine(s, "MoonSessions", Cfg.SlotFolder);
             }
             catch (Exception e) { Log.Warn("persistentDataPath: " + e.Message); }
             return saveDir;
