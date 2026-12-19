@@ -1,6 +1,6 @@
 # Moon Sweepers Dedicated Server
 
-An unofficial dedicated server for **Moon Sweepers 1.0.5**, with a server browser **inside the game**. Host on your own PC or manage a server through the **AMP control panel**. Server packages are available for Windows and Linux. The host runs the real game headlessly and uses an anonymous Steam game-server identity.
+An unofficial dedicated server for **Moon Sweepers 1.1.1**, with a server browser **inside the game**. Host on your own PC or manage a server through the **AMP control panel**. Server packages are available for Windows and Linux. The host runs the real game headlessly and uses an anonymous Steam game-server identity.
 
 You must own Moon Sweepers. Game files, BepInEx and the game patcher are **not bundled**. This project is not affiliated with the game's developers or Valve.
 
@@ -20,7 +20,7 @@ For Vortex, import the client ZIP directly. For manual installation or hosting, 
 
 ## Client requirements
 
-- An owned Steam copy of **Moon Sweepers 1.0.5** on **Windows x64**.
+- An owned Steam copy of **Moon Sweepers 1.1.1** on **Windows x64**.
 - **Steam running and online** when joining a server.
 - **BepInEx 6, Unity IL2CPP, Windows x64**. Use the build specified by the [Moon Sweepers BepInEx Patcher](https://www.nexusmods.com/moonsweepers/mods/9); Mono and CoreCLR loader packages are not interchangeable with the IL2CPP package.
 - The [Moon Sweepers BepInEx Patcher](https://www.nexusmods.com/moonsweepers/mods/9), installed separately. Keep it installed alongside the compatibility patcher included here.
@@ -77,7 +77,7 @@ The first run creates:
 |---|---|
 | `server/server.properties` | Name, ports, password, mods and other settings |
 | `server/game/` | Separate game installation used by the server |
-| `server/data/world/MoonSessions/slot-N/` | Server-owned world save |
+| `server/data/world/MoonSessions/slot-normal-N/` | Server-owned world save |
 | `server/data/backups/` | Backup ZIPs |
 | `server/data/runtime/` | Status, command queue and logs |
 
@@ -109,25 +109,44 @@ Linux runs the Windows game through **64-bit Wine and Xvfb**. Prepare an owned g
 
 See [Linux installation details](docs/INSTALL.md#host-on-linux) for prerequisites and [all settings](docs/CONFIG.md) for configuration options.
 
+## Host with Docker (Linux)
+
+`docker/` contains an image that bundles `moon-ds`, the compiled mod, Valve's Steamworks redistributable (downloaded anonymously with SteamCMD at build time), Wine and Xvfb. No GPU, no Steam client and no Steam login are needed. The game itself is **never** in the image: mount your own prepared game folder (game + BepInEx 6 IL2CPP + the Nexus patcher).
+
+```sh
+# from the repository root
+docker build -f docker/Dockerfile -t moon-ds .
+# or with compose (also works as a Dokploy/Portainer "compose from git" service)
+cd docker
+GAME_DIR=/srv/moon/game DATA_DIR=/srv/moon/data MOON_SERVER_PASSWORD=change-me docker compose up -d
+```
+
+* `GAME_DIR` is mounted read-write (BepInEx writes its interop cache and logs there). `DATA_DIR` holds the world, backups and the Wine prefix. The container runs as UID 1000.
+* UDP 27025 (game) and 27026 (query) are published. Every `MOON_*` setting can be passed as an environment variable.
+* `docker stop` sends SIGTERM, which `moon-ds` treats as `stop`: the world is saved and backed up first (`stop_grace_period: 150s`).
+* Console commands: `docker exec <container> /opt/moon/moon-ds send save` (`status`, `players`, `backup`, `say <text>`, `kick <steamid>`). On Docker Desktop bind mounts the runtime lock is not visible to `docker exec`, so `send` reports "not running" there; native Docker works.
+* When the game updates, copy the new game files over `GAME_DIR` (keep its `BepInEx/` folder) and restart: the Nexus patcher regenerates interop on the next start.
+
 ## Saves, backups and upgrades
 
-* Worlds live under **`<MOON_DATA_DIR>/world/MoonSessions/slot-N`**. Each instance owns its data folder. Never run two writers against the same world.
+* Worlds live under **`<MOON_DATA_DIR>/world/MoonSessions/slot-normal-N`**. Each instance owns its data folder. Never run two writers against the same world.
 * Type `save` for a world save, `backup` for a save followed by a snapshot backup, or `stop` for a graceful shutdown. Wait for `SAVED`, `BACKUP` or `STOPPED` as appropriate. A queued command alone does not confirm success.
 * Before upgrading, stop the server cleanly and retain an off-machine backup. Replace release binaries and the DLL while the processes are closed. Keep `server/` and your configuration intact.
 * Restore only while stopped: `moon-ds restore "backup.zip" --config "server/server.properties"`. Restore preserves the previous world in a uniquely named recovery folder.
+* Game 1.1 names world folders per play mode; the server plays **Normal** worlds in `slot-normal-N`. Worlds from a 1.0.x server (`slot-N`) are not picked up automatically: back them up first. The game's own 1.1 legacy import (Legacy → Normal clone) has not been tested with the dedicated server.
 * Releases before 0.1.2 used the normal Unity save root. New versions do not automatically copy or overwrite that old world. Back it up and restore it deliberately into the new server's configuration.
 
 ## Troubleshooting and validation
 
 For the cleaning/saving investigation and the exact local tests performed for 0.1.6, see [the cleaning and persistence audit](docs/AUDIT-CLEANING-2026-11-14.md). Use matching updated client/server files. Old test marks that were already changed by a previous build remain changed in that save; evaluate new strokes on untouched ground.
 
-* **No JOIN SERVER:** check `BepInEx/LogOutput.log`, verify game version 1.0.5 and ensure one `MoonDedicated.dll` is installed under `plugins`. The client needs the patcher as well as BepInEx.
+* **No JOIN SERVER:** check `BepInEx/LogOutput.log`, verify game version 1.1.1 and ensure one `MoonDedicated.dll` is installed under `plugins`. The client needs the patcher as well as BepInEx.
 * **Server unreachable:** wait for READY, refresh the entry, and check the **query** port, host address and firewall/NAT settings. Use `127.0.0.1` only on the host PC.
 * **Join rejected:** match game/client/server versions and required mods; verify the password and allow-list. Keep Steam online. See the server console and `BepInEx/moon-ds/server.log` for admission details.
 * **Save/backup failure:** retain logs and existing backups. The manager reports failures and exits nonzero after an unconfirmed final save; do not treat that shutdown as a successful backup.
 * **Loader warnings about Class::Init or Unity module preloading:** install both DLLs from the complete release and restart. The compatibility patcher uses Unity's exported metadata API and repairs malformed generated nested-type metadata before loading. Originals remain beside the affected interop DLLs as `.before-moon-repair-<hash>`. Warning/error logging stays enabled. See [loader compatibility details](docs/LOADER-COMPATIBILITY.md).
 
-Windows local hosting, Steam authentication, world download and isolated storage have been exercised. Linux compilation and automated manager/protocol regressions are checked. Linux/Wine runtime, AMP deployment, multiple simultaneous players and long-running vehicle/desync behavior still need acceptance testing. The embedded browser supports mouse and keyboard text entry; controller navigation is not implemented.
+Windows local hosting, Steam authentication, world download and isolated storage have been exercised. Linux compilation and automated manager/protocol regressions are checked. On game 1.1.1 the Linux/Wine runtime has been exercised in Docker (local and on a VPS): startup to READY, external query, one player joining from a Proton client, autosave on leave, console `save`, and graceful stop with backup. AMP deployment, multiple simultaneous players and long-running vehicle/desync behavior still need acceptance testing. The embedded browser supports mouse and keyboard text entry; controller navigation is not implemented.
 
 ## Development and automatic releases
 
