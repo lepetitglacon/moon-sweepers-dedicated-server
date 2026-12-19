@@ -19,6 +19,7 @@ services:
       MOON_WORLD_MODE: ${MOON_WORLD_MODE:-normal}   # new worlds only: normal | grind | creative
       MOON_WORLD_SIZE: ${MOON_WORLD_SIZE:-medium}
       MOON_WORLD_DIFFICULTY: ${MOON_WORLD_DIFFICULTY:-standard}
+      MOON_WORLD_NAME: ${MOON_WORLD_NAME:-Dedicated server}
       MOON_TRACE_CREW: ${MOON_TRACE_CREW:-0}   # 1 = log host crew decisions (capsules, deposits, custody)
     ports:
       - "27025:27025/udp"
