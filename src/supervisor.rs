@@ -816,12 +816,15 @@ pub fn host_path(s: &Settings, reported: &str) -> PathBuf {
 
 /// Server world location: <data>/world/MoonSessions/slot-normal-N (game 1.1.0 names slots per play mode).
 pub fn guess_save_dir(s: &Settings) -> Option<PathBuf> {
-    Some(
-        s.data_dir
-            .join("world")
-            .join("MoonSessions")
-            .join(format!("slot-normal-{}", s.save_slot)),
-    )
+    Some(s.data_dir.join("world").join("MoonSessions").join(format!(
+        "slot-{}-{}",
+        if s.world_mode == "creative" {
+            "creative"
+        } else {
+            "normal"
+        },
+        s.save_slot
+    )))
 }
 
 /// Read console lines from stdin on a thread.

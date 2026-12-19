@@ -127,6 +127,56 @@ GAME_DIR=/srv/moon/game DATA_DIR=/srv/moon/data MOON_SERVER_PASSWORD=change-me d
 * Console commands: `docker exec <container> /opt/moon/moon-ds send save` (`status`, `players`, `backup`, `say <text>`, `kick <steamid>`). On Docker Desktop bind mounts the runtime lock is not visible to `docker exec`, so `send` reports "not running" there; native Docker works.
 * When the game updates, copy the new game files over `GAME_DIR` (keep its `BepInEx/` folder) and restart: the Nexus patcher regenerates interop on the next start.
 
+## Configure the server
+
+All settings are listed in [docs/CONFIG.md](docs/CONFIG.md); they can be set in `server.properties`, as environment variables (Docker/Dokploy) or as `--options`. The ones most hosts change:
+
+```properties
+MOON_SERVER_NAME=My Moon Sweepers server
+MOON_SERVER_PASSWORD=change-me          # empty = anyone with the address can join
+MOON_ALLOWED_STEAM_IDS=                 # optional SteamID64 allow-list
+MOON_MAX_PLAYERS=8
+MOON_AUTOSAVE_MINUTES=10
+# New world (only used when the save slot is empty):
+MOON_WORLD_MODE=grind                   # normal | grind | creative
+MOON_WORLD_SIZE=medium                  # small | medium | large
+MOON_WORLD_DIFFICULTY=standard          # standard | relaxed | challenging
+MOON_WORLD_NAME=Dedicated server
+```
+
+**Choosing the rules of the world.** Game 1.1 asks for a play mode when a world is created, and the choice is stored with the world (`world.json`). The server does the same thing as the main menu (`MoonSaveSlots.TryCreate`) the first time it starts on an empty slot:
+
+| `MOON_WORLD_MODE` | In-game description | What players see |
+|---|---|---|
+| `normal` | "Best for new players. No research required." | every tool is sold on the supply wall |
+| `grind` | "A longer, tougher game. Equipment requires lab research." | tools are hidden/locked until researched in the lab |
+| `creative` | "Build freely with the full catalogue." | full catalogue |
+
+To change the rules of an existing world, stop the server, move its slot folder (`<data>/world/MoonSessions/slot-normal-N`) away, set `MOON_WORLD_MODE` and start again: a new world is created. The game's own backups of an old world live in `<data>/world/Backups/`; if they occupy the slot the game would pick, the mod moves the new world into `MOON_SLOT` and says so in the log.
+
+## Game 1.1 changes (from 1.0.x)
+
+Game 1.1 (Unity 6000.6.0f1, IL2CPP metadata v108; 1.1.1 is current) is a large update. Comparing the decompiled game code of 1.0.6 and 1.1.1:
+
+| | 1.0.6 | 1.1.1 |
+|---|---|---|
+| Game classes (`Assembly-CSharp`) | 377 | 550 |
+| Crew network message kinds | 79 | 117 (the 79 old ones keep their numbers) |
+| World rules | one progression: buy tools on the supply wall | play modes Normal / Grind / Creative (plus Legacy for 1.0 worlds), stored per world in `world.json` |
+| World folders | `MoonSessions/slot-N` | `MoonSessions/slot-normal-N`, `slot-creative-N`; 1.0 worlds stay in `slot-N` as **Legacy** |
+| Save location | `Application.persistentDataPath` | cached early by `MoonDataMove` (before plugins load) |
+
+New gameplay systems in 1.1, each with host-authoritative crew messages: inventory/packs (`Pack`), research tree and labs (`Research`, `ResearchAsk`), host decisions and custody (`Decision`, `Grant`, `Custody`, `Stock`), dust capsules that can be carried, thrown, caught and delivered, machines, sorters, storage silos, electricity, conveyors and freight, recovery boxes, team milestones, an in-game crew password.
+
+What this release changes in the mod for 1.1:
+
+* **Hooks moved to the new game code**: `MoonSteamLobby.Create` (now takes a password), `InviteFriends` (now takes a privacy), `MoonWorld.JoinsStraight` (7 arguments), and the dust page repair hook moved from the removed `CleanDownTo` to `InstallHostDust`, the game's new host dust page path (`ApplyCrewDustPage` → `TickDust` → `StepCrewDust` → `InstallHostDust` → `FinishCleaning` → `PolishDust`).
+* **World storage**: `MoonDataMove`'s cached folder is redirected too, so the server's world stays in `<data>/world`; world folders are `slot-normal-N` / `slot-creative-N`.
+* **World creation**: new worlds are created with the game's own `MoonSaveSlots.TryCreate` and `MoonSaveSlots.Mode`, using `MOON_WORLD_*`. Before this, the server loaded an empty slot directly and the game created a world **without** `world.json`, played with Legacy (1.0) rules: open supply wall, no research tree, no milestones.
+* **Linux manager**: Windows paths reported by the mod under Wine (`\\?\Z:\...`) are translated, so backups work.
+
+Known gaps (being worked on): the new 1.1 systems run in the real game on the host, but the headless server has no local player and the mod short-circuits some local-player code; capsule throwing and other new interactions still need multi-player testing. `MOON_TRACE_CREW=1` logs the host's decisions for these systems. A world created by an earlier server build (no `world.json`) keeps Legacy rules; the server logs a warning for it.
+
 ## Saves, backups and upgrades
 
 * Worlds live under **`<MOON_DATA_DIR>/world/MoonSessions/slot-normal-N`**. Each instance owns its data folder. Never run two writers against the same world.

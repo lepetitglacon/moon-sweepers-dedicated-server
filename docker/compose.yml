@@ -16,6 +16,10 @@ services:
       MOON_MAX_PLAYERS: ${MOON_MAX_PLAYERS:-8}
       MOON_AUTOSAVE_MINUTES: ${MOON_AUTOSAVE_MINUTES:-10}
       MOON_SERVER_FPS: ${MOON_SERVER_FPS:-30}
+      MOON_WORLD_MODE: ${MOON_WORLD_MODE:-normal}   # new worlds only: normal | grind | creative
+      MOON_WORLD_SIZE: ${MOON_WORLD_SIZE:-medium}
+      MOON_WORLD_DIFFICULTY: ${MOON_WORLD_DIFFICULTY:-standard}
+      MOON_TRACE_CREW: ${MOON_TRACE_CREW:-0}   # 1 = log host crew decisions (capsules, deposits, custody)
     ports:
       - "27025:27025/udp"
       - "27026:27026/udp"
