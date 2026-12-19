@@ -25,6 +25,9 @@ namespace MoonDedicated
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void Intake(IntPtr self, int kind, ulong sender, IntPtr reader, byte host, IntPtr mi);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void Custody(IntPtr self, ulong sender, IntPtr player, IntPtr reader, byte host, IntPtr mi);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void Decide(IntPtr self, byte accepted, IntPtr mi);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate byte BeginFlight(IntPtr self, IntPtr player, int id, IntPtr mi);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate IntPtr Carrier(IntPtr self, int id, IntPtr mi);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate void Flight(IntPtr self, IntPtr reader, IntPtr player, byte host, IntPtr mi);
         // late-game systems that reference the local player in 1.1.1 (vehicles, belts, research, launch, creative)
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate IntPtr BringOutD(IntPtr self, IntPtr view, int vehicle, IntPtr storage, IntPtr mi);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] delegate byte Int3Msg(IntPtr self, int a, int b, int c, IntPtr msg, IntPtr mi);
@@ -46,6 +49,14 @@ namespace MoonDedicated
 
         static readonly List<Delegate> keep = new List<Delegate>();
         static int upserts;
+        static readonly Dictionary<string, long> lastLog = new Dictionary<string, long>();
+        static bool Due(string key, long ms = 500)
+        {
+            long now = Environment.TickCount64;
+            if (lastLog.TryGetValue(key, out var t) && now - t < ms) return false;
+            lastLog[key] = now; return true;
+        }
+        static int CanId(IntPtr c) => c == IntPtr.Zero ? 0 : *(int*)c;   // MoonDroppedCanister is a struct passed by reference; id at 0x0
 
         static string S(IntPtr s) { try { return s == IntPtr.Zero ? "null" : Il2.ReadString(s); } catch { return "?"; } }
         static string V(IntPtr v) => v == IntPtr.Zero ? "null" : $"({((float*)v)[0]:0.0},{((float*)v)[1]:0.0},{((float*)v)[2]:0.0})";
@@ -66,8 +77,9 @@ namespace MoonDedicated
             ApplyCanister oApply = null;
             Try("ApplyCrewCanister", () => oApply = Hooks.Method(w, "ApplyCrewCanister", 3, (ApplyCanister)((self, op, can, carrier, mi) => {
                 byte r = oApply(self, op, can, carrier, mi);
-                if ((op & 0xFF) != 1 || r == 0 || (++upserts % 200) == 1)
-                    T($"ApplyCrewCanister op={op & 0xFF} carrier={S(carrier)} -> {r} (upserts={upserts})");
+                upserts += (op & 0xFF) == 1 ? 1 : 0;
+                if ((op & 0xFF) != 1 || r == 0 || Due("upsert" + CanId(can), 250))
+                    T($"ApplyCrewCanister op={op & 0xFF} id={CanId(can)} carrier={S(carrier)} -> {r} (upserts={upserts})");
                 return r;
             })));
             CanisterDenied oDenied = null;
@@ -130,6 +142,18 @@ namespace MoonDedicated
                 T($"Decide accepted={accepted}"); oDecide(self, accepted, mi);
             })));
             InstallLateGame(w);
+            BeginFlight oBegin = null;
+            Try("BeginCanisterFlight", () => oBegin = Hooks.Method(w, "BeginCanisterFlight", 2, (BeginFlight)((self, p, id, mi) => {
+                var r = oBegin(self, p, id, mi); T($"BeginCanisterFlight player={S(p)} id={id} -> {r}"); return r;
+            })));
+            Carrier oCarrier = null;
+            Try("CanisterCarrier", () => oCarrier = Hooks.Method(w, "CanisterCarrier", 1, (Carrier)((self, id, mi) => {
+                var r = oCarrier(self, id, mi); if (Due("carrier" + id, 250)) T($"CanisterCarrier id={id} -> {S(r)}"); return r;
+            })));
+            Flight oFlight = null;
+            Try("HandleFlight", () => oFlight = Hooks.Method(c, "HandleFlight", 3, (Flight)((self, r, p, host, mi) => {
+                if (Due("flight" + S(p), 250)) T($"HandleFlight player={S(p)} host={host}"); oFlight(self, r, p, host, mi);
+            })));
             Log.Info("[trace] crew decision tracing enabled (" + keep.Count + " hooks)");
         }
     
